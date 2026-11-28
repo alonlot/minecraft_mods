@@ -79,44 +79,56 @@ public class WizardRobeItem extends ArmorItem {
         tooltip.add(Component.translatable("item.hogwartsmagic.wizard_robes.tooltip").withStyle(ChatFormatting.DARK_AQUA));
     }
 
+    /**
+     * Forge calls this from {@code Item}'s constructor, before {@link ArmorItem} has set the type and
+     * before {@link #set} is assigned, so nothing here may read them: the extension looks the piece up
+     * from the stack each time it is drawn.
+     */
     @Override
     public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        if (getType() == Type.HELMET || getType() == Type.CHESTPLATE) {
-            consumer.accept(ClientExtensions.create(getType() == Type.HELMET, set));
-        }
+        consumer.accept(ClientExtensions.INSTANCE);
     }
 
     private static final class ClientExtensions {
+        private static final IClientItemExtensions INSTANCE = new IClientItemExtensions() {
+            @Override
+            public net.minecraft.client.model.HumanoidModel<?> getHumanoidArmorModel(
+                    LivingEntity entity, ItemStack stack, EquipmentSlot slot,
+                    net.minecraft.client.model.HumanoidModel<?> original) {
+                if (!(stack.getItem() instanceof WizardRobeItem robe)) {
+                    return original;
+                }
+                if (robe.getType() == Type.HELMET) {
+                    return hood(robe.set() == DEATH_EATER);
+                }
+                if (robe.getType() == Type.CHESTPLATE) {
+                    return coat(entity, robe.set() == DEATH_EATER);
+                }
+                return original; // trousers and boots draw on the vanilla armour layers
+            }
+        };
         private static net.minecraft.client.model.HumanoidModel<?> hood;
         private static net.minecraft.client.model.HumanoidModel<?> coat;
 
         private ClientExtensions() {
         }
 
-        private static IClientItemExtensions create(boolean head, int set) {
-            return new IClientItemExtensions() {
-                @Override
-                public net.minecraft.client.model.HumanoidModel<?> getHumanoidArmorModel(
-                        LivingEntity entity, ItemStack stack, EquipmentSlot slot,
-                        net.minecraft.client.model.HumanoidModel<?> original) {
-                    net.minecraft.client.model.geom.EntityModelSet models =
-                            net.minecraft.client.Minecraft.getInstance().getEntityModels();
-                    if (head) {
-                        if (hood == null) {
-                            hood = new com.hogwartsmagic.client.model.WizardHoodModel<>(
-                                    models.bakeLayer(com.hogwartsmagic.client.model.WizardHoodModel.LAYER_LOCATION));
-                        }
-                        ((com.hogwartsmagic.client.model.WizardHoodModel<?>) hood).setMasked(set == DEATH_EATER);
-                        return hood;
-                    }
-                    if (coat == null) {
-                        coat = new com.hogwartsmagic.client.model.WizardRobeModel<>(
-                                models.bakeLayer(com.hogwartsmagic.client.model.WizardRobeModel.LAYER_LOCATION));
-                    }
-                    ((com.hogwartsmagic.client.model.WizardRobeModel<?>) coat).prepare(entity, set == DEATH_EATER);
-                    return coat;
-                }
-            };
+        private static net.minecraft.client.model.HumanoidModel<?> hood(boolean masked) {
+            if (hood == null) {
+                hood = new com.hogwartsmagic.client.model.WizardHoodModel<>(net.minecraft.client.Minecraft.getInstance()
+                        .getEntityModels().bakeLayer(com.hogwartsmagic.client.model.WizardHoodModel.LAYER_LOCATION));
+            }
+            ((com.hogwartsmagic.client.model.WizardHoodModel<?>) hood).setMasked(masked);
+            return hood;
+        }
+
+        private static net.minecraft.client.model.HumanoidModel<?> coat(LivingEntity wearer, boolean deathEater) {
+            if (coat == null) {
+                coat = new com.hogwartsmagic.client.model.WizardRobeModel<>(net.minecraft.client.Minecraft.getInstance()
+                        .getEntityModels().bakeLayer(com.hogwartsmagic.client.model.WizardRobeModel.LAYER_LOCATION));
+            }
+            ((com.hogwartsmagic.client.model.WizardRobeModel<?>) coat).prepare(wearer, deathEater);
+            return coat;
         }
     }
 }

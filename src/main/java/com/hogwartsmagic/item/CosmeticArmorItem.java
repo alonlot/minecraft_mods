@@ -44,9 +44,13 @@ public class CosmeticArmorItem extends ArmorItem {
         return slot == getEquipmentSlot() ? texture : layer.texture(innerModel);
     }
 
+    /**
+     * Forge calls this from {@code Item}'s constructor, before {@link #modelKind} is assigned (it would
+     * read 0, the robe, for every piece), so the extension reads the kind off the stack when it draws.
+     */
     @Override
     public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(ClientExtensions.create(modelKind));
+        consumer.accept(ClientExtensions.INSTANCE);
     }
 
     private static final class ClientExtensions {
@@ -57,22 +61,23 @@ public class CosmeticArmorItem extends ArmorItem {
         private ClientExtensions() {
         }
 
-        private static IClientItemExtensions create(int kind) {
-            return new IClientItemExtensions() {
-                @Override
-                public net.minecraft.client.model.HumanoidModel<?> getHumanoidArmorModel(
-                        LivingEntity entity, ItemStack stack, EquipmentSlot slot,
-                        net.minecraft.client.model.HumanoidModel<?> original) {
-                    net.minecraft.client.model.HumanoidModel<?> model = model(kind);
-                    if (model instanceof com.hogwartsmagic.client.model.HouseRobeModel<?> robeModel) {
-                        // A scarf's turn round the collar would have the folded hood poking through it.
-                        robeModel.setHoodVisible(!(entity.getItemBySlot(EquipmentSlot.HEAD).getItem()
-                                instanceof CosmeticArmorItem worn && worn.modelKind() == SCARF));
-                    }
-                    return model;
+        private static final IClientItemExtensions INSTANCE = new IClientItemExtensions() {
+            @Override
+            public net.minecraft.client.model.HumanoidModel<?> getHumanoidArmorModel(
+                    LivingEntity entity, ItemStack stack, EquipmentSlot slot,
+                    net.minecraft.client.model.HumanoidModel<?> original) {
+                if (!(stack.getItem() instanceof CosmeticArmorItem piece)) {
+                    return original;
                 }
-            };
-        }
+                net.minecraft.client.model.HumanoidModel<?> model = model(piece.modelKind());
+                if (model instanceof com.hogwartsmagic.client.model.HouseRobeModel<?> robeModel) {
+                    // A scarf's turn round the collar would have the folded hood poking through it.
+                    robeModel.setHoodVisible(!(entity.getItemBySlot(EquipmentSlot.HEAD).getItem()
+                            instanceof CosmeticArmorItem worn && worn.modelKind() == SCARF));
+                }
+                return model;
+            }
+        };
 
         /** Baked once per kind: the layer definitions are code, so a resource reload cannot change them. */
         private static net.minecraft.client.model.HumanoidModel<?> model(int kind) {

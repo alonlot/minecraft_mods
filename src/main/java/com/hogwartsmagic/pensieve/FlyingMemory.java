@@ -31,9 +31,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * {@code flying_<house>} ... {@code flying_<house>_snitch}, which wakes), and they come home on the same broom.
  * Common code: the hook is {@code BroomEntity.interact} on the server, and the memory is started by the server.
  *
- * <p>Every player gets it once, old saves included; the seen flag is set only when the chain ended with END in the
- * snitch scene, so leaving early, a yank, a death or a disconnect plays it again on the next mount. An unsorted
- * player just mounts: the scene is chosen by the viewer's house.
+ * <p>Every player gets it once, old saves included: the seen flag is set the moment the memory starts, so leaving
+ * early, a yank, a death or a disconnect never plays it again on a later mount. An unsorted player just mounts (the
+ * flag stays unset until they are sorted): the scene is chosen by the viewer's house.
  *
  * <p>While the player is away the broom is parked: held still (no gravity, no motion, nobody else can mount it) and
  * its chunk is kept loaded by a region ticket, so it cannot unload and lose the hold. At home the player is put
@@ -86,8 +86,6 @@ public final class FlyingMemory {
     /** Tickets held right now by chunk, kept by {@link #addTicket} and {@link #removeTicket}. */
     private static final Map<String, Integer> LIVE_TICKETS = new ConcurrentHashMap<>();
     private static final Map<UUID, Hold> HOLDS = new ConcurrentHashMap<>();
-    /** Players whose chain reached the snitch scene: only an END there counts as the memory watched whole. */
-    private static final Set<UUID> IN_SNITCH = ConcurrentHashMap.newKeySet();
     /** Mounts to start on the next server tick (the click that mounted has finished by then). */
     private static final List<Pending> PENDING = new CopyOnWriteArrayList<>();
 
@@ -102,16 +100,11 @@ public final class FlyingMemory {
         return "flying_" + h.name().toLowerCase(Locale.ROOT);
     }
 
-    /** Hooks the home callback, the snitch scene and the death and shutdown events. Repeat calls do nothing. */
+    /** Hooks the home callback and the death and shutdown events. Repeat calls do nothing. */
     public static synchronized void register() {
         if (listening) return;
         listening = true;
         PensieveSessions.addHomeListener(FlyingMemory::onHome);
-        for (HogwartsHouse h : HogwartsHouse.values()) {
-            PensieveSessions.addSceneEnterListener(sceneFor(h) + SNITCH_SUFFIX, (player, session) -> {
-                if (HOLDS.containsKey(player.getUUID())) IN_SNITCH.add(player.getUUID());
-            });
-        }
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(FlyingMemory::onDeath);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(FlyingMemory::onServerStopped);
     }
@@ -169,7 +162,6 @@ public final class FlyingMemory {
         addTicket(level, hold.chunk, id);
         broom.holdFor(id);
         HOLDS.put(id, hold);
-        IN_SNITCH.remove(id);
         if (!PensieveSessions.startSolo(player, root)) {
             HOLDS.remove(id);
             broom.releaseHold();
@@ -177,6 +169,8 @@ public final class FlyingMemory {
             LOGGER.warn("Flying memory: could not start '{}'; the player just mounts", root);
             return false;
         }
+        // Seen from the start: once it has played at all, a later mount never plays it again.
+        markSeen(player);
         return true;
     }
 
@@ -184,8 +178,6 @@ public final class FlyingMemory {
         Hold hold = HOLDS.get(player.getUUID());
         // Only a memory this class started: a preview or a command of the same scene leaves the player alone.
         if (hold == null || !hold.root.equals(chainRoot)) return;
-        // Only the snitch scene ends the chain with END; leaving, a yank or an early end keeps the flag unset.
-        if (IN_SNITCH.remove(player.getUUID()) && reason == ExitReason.END) markSeen(player);
         if (!player.isAlive()) {
             release(player.getUUID());
             return;
@@ -263,7 +255,6 @@ public final class FlyingMemory {
 
     /** Drops the player's hold, the broom's park and the chunk ticket; the broom, or null if it is gone. */
     private static BroomEntity release(UUID id) {
-        IN_SNITCH.remove(id);
         Hold hold = HOLDS.remove(id);
         if (hold == null) return null;
         removeTicket(hold.level, hold.chunk, id);
@@ -321,7 +312,6 @@ public final class FlyingMemory {
     /** Releases every hold (server stop, tests): tickets removed, brooms freed, no remount. */
     public static void releaseAll() {
         for (UUID id : new ArrayList<>(HOLDS.keySet())) release(id);
-        IN_SNITCH.clear();
         PENDING.clear();
         LIVE_TICKETS.clear();
     }

@@ -144,7 +144,7 @@ public final class FlyingMemoryGameTests {
             helper.assertTrue(p.getVehicle() == null, "the memory dismounts the player");
             helper.assertTrue(b.isHeld(), "the broom should be held");
             helper.assertTrue(ticket(helper, b), "the broom's chunk should be held");
-            helper.assertTrue(!FlyingMemory.isSeen(p), "the flag waits for the memory to be watched");
+            helper.assertTrue(FlyingMemory.isSeen(p), "the flag is set as soon as it starts");
             PensieveSessions.leave(p, ExitReason.ABORT);
             logout(helper, p);
             pass("firstMountStartsMemory");
@@ -311,7 +311,7 @@ public final class FlyingMemoryGameTests {
         helper.onEachTick(() -> {
             if (sawHome.get() || PensieveSessions.isViewer(p) || PensieveSessions.lastWakeForTests(p.getUUID()) < 0) return;
             sawHome.set(true);
-            helper.assertTrue(FlyingMemory.isSeen(p), "a chain ended with END in the snitch scene is the memory watched");
+            helper.assertTrue(FlyingMemory.isSeen(p), "the flag was set at the start");
             helper.assertTrue(p.getVehicle() == null, "the broom waits out the wake");
             helper.assertTrue(b.isHeld() && ticket(helper, b), "and stays held until then");
         });
@@ -336,20 +336,20 @@ public final class FlyingMemoryGameTests {
             helper.assertTrue(left.get() && !PensieveSessions.isViewer(p), "not home yet");
             helper.assertTrue(p.getVehicle() == b, "home at once, on the same broom");
             helper.assertTrue(!b.isHeld() && !ticket(helper, b), "the hold is released");
-            helper.assertTrue(!FlyingMemory.isSeen(p), "an early exit keeps the flag unset");
+            helper.assertTrue(FlyingMemory.isSeen(p), "an early exit still counts as seen");
             logout(helper, p);
             pass(name);
         });
     }
 
     @GameTest(template = EMPTY, batch = "flying_leave", timeoutTicks = 400)
-    public static void leaveEarlyRemountsAndKeepsUnseen(GameTestHelper helper) {
-        leaveEarly(helper, ExitReason.LEFT, "leaveEarlyRemountsAndKeepsUnseen");
+    public static void leaveEarlyRemountsAndMarksSeen(GameTestHelper helper) {
+        leaveEarly(helper, ExitReason.LEFT, "leaveEarlyRemountsAndMarksSeen");
     }
 
     @GameTest(template = EMPTY, batch = "flying_yank", timeoutTicks = 400)
-    public static void yankKeepsUnseen(GameTestHelper helper) {
-        leaveEarly(helper, ExitReason.YANK, "yankKeepsUnseen");
+    public static void yankMarksSeen(GameTestHelper helper) {
+        leaveEarly(helper, ExitReason.YANK, "yankMarksSeen");
     }
 
     @GameTest(template = EMPTY, batch = "flying_no_broom", timeoutTicks = 400)
@@ -367,7 +367,7 @@ public final class FlyingMemoryGameTests {
             helper.assertTrue(p.getVehicle() == null, "no broom: the player stands where they mounted");
             helper.assertTrue(!FlyingMemory.isHolding(p.getUUID()) && !ticket(helper, b),
                     "nothing is left held");
-            helper.assertTrue(!FlyingMemory.isSeen(p), "the flag stays unset");
+            helper.assertTrue(FlyingMemory.isSeen(p), "it played, so it is seen");
             logout(helper, p);
             pass("missingBroomStandsPlayer");
         });
@@ -388,7 +388,7 @@ public final class FlyingMemoryGameTests {
             helper.assertTrue(!ticket(helper, b) && !FlyingMemory.isHolding(p.getUUID()),
                     "and the chunk ticket");
             helper.assertTrue(p.getVehicle() == null, "no remount after death");
-            helper.assertTrue(!FlyingMemory.isSeen(p), "death keeps the flag unset");
+            helper.assertTrue(FlyingMemory.isSeen(p), "a death still counts as seen");
             logout(helper, p);
             pass("deathReleasesBroom");
         });
@@ -411,7 +411,7 @@ public final class FlyingMemoryGameTests {
             helper.assertTrue(!b.isHeld(), "a disconnect releases the broom");
             helper.assertTrue(!ticket(helper, b) && !FlyingMemory.isHolding(p.getUUID()),
                     "and the chunk ticket");
-            helper.assertTrue(!FlyingMemory.isSeen(p), "a disconnect keeps the flag unset");
+            helper.assertTrue(FlyingMemory.isSeen(p), "a disconnect still counts as seen");
             pass("disconnectReleasesBroom");
         });
     }
